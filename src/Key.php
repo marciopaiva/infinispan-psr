@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Infinispan\Psr;
 
 /**
- * The key rules PSR-16 and PSR-6 share. Infinispan itself accepts any
- * string, but both standards reserve some characters for future use and
- * require implementations to reject them, so a key that works here works
- * with any other implementation too.
- *
- * @internal
+ * The key rules PSR-16 and PSR-6 share, and multi-key reads and writes
+ * that keep any key's bytes. Infinispan itself accepts any string, but
+ * both standards reserve some characters for future use and require
+ * implementations to reject them, so a key that works here works with
+ * any other implementation too. The Laravel package uses fetch() and
+ * store() as well.
  */
 final class Key
 {
