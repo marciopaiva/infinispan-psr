@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The infinispan extension release whose prebuilt binary the tests load,
+  # from marciopaiva/infinispan-php.
+  EXTENSION_VERSION: "0.6.0"
+
+jobs:
+  test:
+    name: PHP ${{ matrix.php }}${{ matrix.lowest && ', lowest dependencies' || '' }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { php: "8.2", lowest: true }
+          - { php: "8.2" }
+          - { php: "8.3" }
+          - { php: "8.4" }
+          - { php: "8.5" }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: composer
+
+      - name: Install the infinispan extension
+        run: |
+          asset="php_infinispan-${EXTENSION_VERSION}_php${{ matrix.php }}-x86_64-linux-glibc-nts.zip"
+          gh release download "$EXTENSION_VERSION" -R marciopaiva/infinispan-php -p "$asset" -D "$RUNNER_TEMP/ext"
+          unzip -o "$RUNNER_TEMP/ext/$asset" -d "$RUNNER_TEMP/ext"
+          echo "extension=$RUNNER_TEMP/ext/infinispan.so" \
+            | sudo tee "$(php -r 'echo PHP_CONFIG_FILE_SCAN_DIR;')/99-infinispan.ini"
+          php -r 'echo "infinispan ", phpversion("infinispan"), "\n";'
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Install dependencies
+        run: |
+          composer update --prefer-dist --no-interaction --no-progress ${{ matrix.lowest && '--prefer-lowest' || '' }}
+          composer show | grep -E '^(psr/cache|psr/simple-cache|phpunit/phpunit) '
+
+      - name: Unit tests
+        run: vendor/bin/phpunit --testsuite unit
+
+      - name: Start Infinispan
+        run: ci/infinispan/setup.sh
+
+      - name: Live tests
+        run: vendor/bin/phpunit --testsuite live
+        env:
+          INFINISPAN_LIVE: "1"
+          INFINISPAN_SERVERS: 127.0.0.1:11222
+          INFINISPAN_USERNAME: testuser
+          INFINISPAN_PASSWORD: testpass
+
+      - name: Stop Infinispan
+        if: always()
+        run: ci/infinispan/teardown.sh
+
+  composer:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate composer.json
+        run: composer validate --strict --no-check-publish
