@@ -129,6 +129,13 @@ ci/infinispan/teardown.sh
 The live tests need the extension and Docker. CI runs both suites on
 PHP 8.2 to 8.5, and once with the lowest dependency versions.
 
+## Questions and bug reports
+
+Ask questions in the
+[Discussions](https://github.com/marciopaiva/infinispan-hotrod-rs/discussions)
+of the source repository, shared by every Infinispan package here.
+Report bugs in this package as [issues](../../issues).
+
 ## License
 
 MIT or Apache-2.0, at your option.
