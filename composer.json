@@ -5,6 +5,12 @@
     "keywords": ["infinispan", "data-grid", "hot-rod", "cache", "session", "psr-6", "psr-16"],
     "homepage": "https://github.com/marciopaiva/infinispan-psr",
     "license": ["MIT", "Apache-2.0"],
+    "authors": [
+        {
+            "name": "Marcio Paiva Barbosa",
+            "homepage": "https://github.com/marciopaiva"
+        }
+    ],
     "support": {
         "issues": "https://github.com/marciopaiva/infinispan-psr/issues",
         "source": "https://github.com/marciopaiva/infinispan-psr"
