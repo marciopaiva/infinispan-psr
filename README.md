@@ -45,7 +45,11 @@ $client = new Infinispan\Client([
 ```
 
 The client's options, including TLS, are in the
-[extension's README](https://github.com/marciopaiva/infinispan-hotrod-rs/tree/main/php-ext#options).
+[extension's guide](https://marciopaiva.github.io/infinispan-php/#_client_options).
+With the server in a container under Docker Desktop, Podman without root
+or WSL, add `'intelligence' => 'basic'` (extension 0.8 or newer); the
+guide's [Basic Intelligence](https://marciopaiva.github.io/infinispan-php/#_basic_intelligence)
+section explains why.
 
 ### PSR-16
 
