@@ -5,7 +5,16 @@ The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and versioning
 follows [Semantic Versioning](https://semver.org/).
 
+
 ## [Unreleased]
+
+## [0.1.4] - 2026-12-13
+
+### Changed
+
+- Accept version 0.10 of the infinispan extension, which adds
+  `Cache::continuousQuery` and `Client::protoSchemaErrors`, and test
+  against it in CI.
 
 ## [0.1.3] - 2026-12-13
 
