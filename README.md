@@ -1,67 +1,64 @@
+<div align="center">
+
+<img src="https://raw.githubusercontent.com/marciopaiva/infinispan-hotrod-rs/main/docs/assets/logo.svg" width="96" alt="">
+
 # infinispan-psr
 
-[![CI](https://github.com/marciopaiva/infinispan-psr/actions/workflows/ci.yml/badge.svg)](https://github.com/marciopaiva/infinispan-psr/actions/workflows/ci.yml)
-[![Packagist](https://img.shields.io/packagist/v/marciopaiva/infinispan-psr.svg)](https://packagist.org/packages/marciopaiva/infinispan-psr)
-[![PHP](https://img.shields.io/packagist/dependency-v/marciopaiva/infinispan-psr/php.svg)](https://packagist.org/packages/marciopaiva/infinispan-psr)
-[![ext-infinispan](https://img.shields.io/packagist/dependency-v/marciopaiva/infinispan-psr/ext-infinispan.svg?label=ext-infinispan)](https://packagist.org/packages/marciopaiva/infinispan-psr)
-[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
+**PSR-16 and PSR-6 caches and PHP sessions on [Infinispan](https://infinispan.org) and Red Hat Data Grid, with no framework.**
 
-A PSR-16 cache, a PSR-6 cache pool and a PHP session handler for
-[Infinispan](https://infinispan.org) and Red Hat Data Grid, with no
-framework. It talks Hot Rod, Infinispan's binary protocol, through the
-[`infinispan` PHP
-extension](https://github.com/marciopaiva/infinispan-hotrod-rs/tree/main/php-ext),
-which keeps its connections for the life of the PHP process: a PHP-FPM
-worker connects once and reuses them for every request.
+[![CI](https://img.shields.io/github/actions/workflow/status/marciopaiva/infinispan-psr/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/marciopaiva/infinispan-psr/actions/workflows/ci.yml)
+[![Packagist](https://img.shields.io/packagist/v/marciopaiva/infinispan-psr?style=flat-square&label=packagist&color=6366f1)](https://packagist.org/packages/marciopaiva/infinispan-psr)
+[![PHP](https://img.shields.io/packagist/dependency-v/marciopaiva/infinispan-psr/php?style=flat-square&label=PHP&color=0ea5e9)](https://packagist.org/packages/marciopaiva/infinispan-psr)
 
-It needs only the extension and the PSR interfaces, so it fits Slim,
-Mezzio, WordPress, Drupal, Doctrine or plain PHP. For Laravel and
-Symfony, use
-[`marciopaiva/infinispan-laravel`](https://github.com/marciopaiva/infinispan-laravel)
-and
-[`marciopaiva/infinispan-symfony`](https://github.com/marciopaiva/infinispan-symfony),
-which wire the framework's own cache, sessions and locks.
+[Quick start](#quick-start) · [PSR-6](#psr-6) · [Sessions](#sessions) · [Good to know](#good-to-know) · [Changelog](CHANGELOG.md)
 
-**Status: early, pre-1.0.** PHP 8.2 to 8.5, Linux, with the `infinispan`
-extension in the versions the `ext-infinispan` badge shows.
+</div>
 
-## Install
+- **PSR-16** `SimpleCache` and **PSR-6** `CacheItemPool`, for any library that takes them, such as Doctrine
+- **Session handler** for plain PHP, with expiry handled by the server
+- **One class each**: every one takes an `Infinispan\Cache` and nothing else is needed
 
-```sh
+Using a framework? [infinispan-laravel](https://github.com/marciopaiva/infinispan-laravel) and [infinispan-symfony](https://github.com/marciopaiva/infinispan-symfony) connect its own cache, sessions and locks. This package is pre-1.0 and tested on Linux.
+
+## Quick start
+
+**1. Install** the extension with [PIE](https://github.com/php/pie) 1.6 or newer, then the package
+
+```shell
 pie install marciopaiva/infinispan-php
 composer require marciopaiva/infinispan-psr
 ```
 
-## Use
+**2. Start a server** and create the caches. Skip this step if you already have them.
 
-Every class takes an `Infinispan\Cache`, from a client you create once:
+```shell
+docker run -d --name infinispan -p 11222:11222 \
+  -e USER=admin -e PASS=secret docker.io/infinispan/server:16.3
+
+# Once the server is up
+for cache in app sessions; do
+  curl --digest -u admin:secret -H 'Content-Type: application/json' \
+    -d '{"local-cache": {}}' "http://127.0.0.1:11222/rest/v2/caches/$cache"
+done
+```
+
+**3. Use it**
 
 ```php
 $client = new Infinispan\Client([
-    'servers' => 'cache-1.example.com:11222,cache-2.example.com:11222',
-    'username' => 'app',
+    'servers' => ['127.0.0.1:11222'],
+    'username' => 'admin',
     'password' => 'secret',
+    'intelligence' => 'basic', // only for a server in a local container
 ]);
-```
 
-The client's options, including TLS, are in the
-[extension's guide](https://marciopaiva.github.io/infinispan-php/#_client_options).
-With the server in a container under Docker Desktop, Podman without root
-or WSL, add `'intelligence' => 'basic'` (extension 0.8 or newer); the
-guide's [Basic Intelligence](https://marciopaiva.github.io/infinispan-php/#_basic_intelligence)
-section explains why.
-
-### PSR-16
-
-```php
 $cache = new Infinispan\Psr\SimpleCache($client->cache('app'), prefix: 'shop:');
 
-$cache->set('user:42', $user, 300);
-$cache->get('user:42');
-$cache->getMultiple(['a', 'b'], default: 'none');
+$cache->set('user-42', ['name' => 'Ana'], 300); // TTL in seconds
+$cache->get('user-42');
 ```
 
-### PSR-6
+## PSR-6
 
 ```php
 $pool = new Infinispan\Psr\CacheItemPool($client->cache('app'), prefix: 'shop:', defaultLifetime: 3600);
@@ -72,16 +69,11 @@ if (! $item->isHit()) {
 }
 ```
 
-Deferred items are written by `commit()`, or when the pool is destroyed.
-`SimpleCache` and `CacheItemPool` store values the same way, so they can
-share a cache and a prefix. Doctrine takes the pool for its result and
-second-level caches:
+Deferred items are written by `commit()`, or when the pool is destroyed. `SimpleCache` and `CacheItemPool` store values the same way, so they can share a cache and a prefix.
 
-```php
-$config->setResultCache($pool);
-```
+For Doctrine's result cache, pass the pool to `$config->setResultCache($pool)`.
 
-### Sessions
+## Sessions
 
 ```php
 session_set_save_handler(
@@ -91,55 +83,36 @@ session_set_save_handler(
 session_start();
 ```
 
-Each session is one entry that expires after the TTL
-(`session.gc_maxlifetime` when not given), so the server removes old
-sessions and garbage collection does nothing. The handler implements
-`SessionUpdateTimestampHandlerInterface`, so `session.lazy_write`
-refreshes an unchanged session's expiry without rewriting it, and
-`session.use_strict_mode` rejects session IDs the server does not know.
+Without `ttl`, sessions last `session.gc_maxlifetime`. `session.lazy_write` and `session.use_strict_mode` are supported.
 
-## What it does
+## Good to know
 
-- **Values** are serialized, so any serializable value round-trips, null
-  and false included. `allowedClasses` limits which classes a cached
-  object may be. A value another client wrote, such as a raw string,
-  reads as a miss.
-- **Keys** follow PSR-16 and PSR-6: an empty key, or one with any of
-  `{}()/\@:`, throws `Infinispan\Psr\InvalidArgumentException`, which is
-  the invalid-argument exception of both standards. Any other bytes are
-  fine.
-- **Expiration.** A TTL or expiry of zero or less deletes the entry. With
-  no TTL, the entry gets the Infinispan cache's default lifespan, or none.
-  Eviction and memory limits are set in the cache's configuration on the
-  server.
-- **`clear()`** empties the whole Infinispan cache, whatever the prefix.
-  Give each application a cache of its own.
-- **Failures** to connect or of the server throw the extension's
-  exceptions, such as `Infinispan\ConnectionException`. They are not PSR
-  exceptions.
+| Topic | Behavior |
+|---|---|
+| Values | Serialized, so any serializable value works, `null` and `false` included. `allowedClasses` limits the classes of cached objects. A value written by another client reads as a miss. |
+| Keys | An empty key, or one with any of `{}()/\@:`, throws `Infinispan\Psr\InvalidArgumentException` |
+| Expiration | Zero or less deletes the entry. Without a TTL, the Infinispan cache's default applies. |
+| `clear()` | **Empties the whole Infinispan cache**, whatever the prefix. Give each application its own. |
+| Server failures | Throw the extension's exceptions, such as `Infinispan\ConnectionException`, not PSR ones |
 
-## Tests
+The [extension's guide](https://marciopaiva.github.io/infinispan-php/#_client_options) lists every client option, including TLS, and explains [`basic` intelligence](https://marciopaiva.github.io/infinispan-php/#_basic_intelligence).
 
-```sh
+## Development
+
+```shell
 composer install
-vendor/bin/phpunit --testsuite unit
+vendor/bin/phpunit --testsuite unit    # Needs the extension
 
-ci/infinispan/setup.sh
+ci/infinispan/setup.sh                 # Tests against a real server, in Docker
 INFINISPAN_LIVE=1 INFINISPAN_USERNAME=testuser INFINISPAN_PASSWORD=testpass \
   vendor/bin/phpunit --testsuite live
 ci/infinispan/teardown.sh
 ```
 
-The live tests need the extension and Docker. CI runs both suites on
-PHP 8.2 to 8.5, and once with the lowest dependency versions.
+## Help
 
-## Questions and bug reports
-
-Ask questions in the
-[Discussions](https://github.com/marciopaiva/infinispan-hotrod-rs/discussions)
-of the source repository, shared by every Infinispan package here.
-Report bugs in this package as [issues](https://github.com/marciopaiva/infinispan-psr/issues).
+Ask questions in the [Discussions](https://github.com/marciopaiva/infinispan-hotrod-rs/discussions), shared by every Infinispan package here, and report bugs as [issues](https://github.com/marciopaiva/infinispan-psr/issues).
 
 ## License
 
-MIT or Apache-2.0, at your option.
+[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
